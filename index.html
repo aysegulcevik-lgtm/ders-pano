@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akıllı Sınıf Panosu - Final v5</title>
+    
+    <script>
+        window.onerror = function(msg, url, line, col, error) {
+            console.error("Hata:", msg);
+            return false;
+        };
+    </script>
+
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&display=swap');
+        body { font-family: 'Nunito', sans-serif; background-color: #87CEEB; margin: 0; }
+        .pattern-grid { background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 20px 20px; }
+        @keyframes neonPulse { 0%, 100% { box-shadow: 0 0 10px #22c55e; border-color: #4ade80; } 50% { box-shadow: 0 0 25px #4ade80; border-color: #86efac; } }
+        .neon-active { animation: neonPulse 2s infinite; background-color: #15803d; color: white; transform: scale(1.02); z-index: 10; }
+        
+        /* Modal Stilleri */
+        .modal-overlay { 
+            position: fixed; inset: 0; background-color: rgba(0,0,0,0.85); 
+            display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(5px);
+        }
+        .morning-overlay {
+            position: fixed; inset: 0; background: radial-gradient(circle, rgba(255,223,186,0.95) 0%, rgba(255,152,0,0.95) 100%);
+            display: flex; align-items: center; justify-content: center; z-index: 90;
+        }
+        .shake-animation { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake { 10%, 90% { transform: translate3d(-1px, 0, 0); } 20%, 80% { transform: translate3d(2px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-4px, 0, 0); } 40%, 60% { transform: translate3d(4px, 0, 0); } }
+        @keyframes sunRise { from { transform: translateY(50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .sun-anim { animation: sunRise 1s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-[#87CEEB] pattern-grid">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- AYARLAR ---
+        var firebaseConfig = {
+            apiKey: "AIzaSyDQIj_F89HPId-HhqqOX_nAjTUK9OvWh5k",
+            authDomain: "otomatik-okul-panosu.firebaseapp.com",
+            projectId: "otomatik-okul-panosu",
+            storageBucket: "otomatik-okul-panosu.firebasestorage.app",
+            messagingSenderId: "136581889506",
+            appId: "1:136581889506:web:4bde363fead304cb6e4dbb"
+        };
+
+        var useState = React.useState;
+        var useEffect = React.useEffect;
+        var useMemo = React.useMemo;
+
+        // --- İKONLAR ---
+        const Icons = {
+            Lock: () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>,
+            Settings: () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>,
+            Save: () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>,
+            Upload: () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>,
+            Trash: () => <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>,
+            Plus: () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>,
+            Bulb: () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7z"></path></svg>,
+            Quote: () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/></svg>,
+            Shield: () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
+            Close: () => <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>,
+            Sun: () => <svg width="64" height="64" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="text-orange-500 animate-spin-slow"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>,
+            User: () => <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+        };
+
+        // --- VERİ YAPILARI ---
+        var DAYS = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"];
+        
+        var INITIAL_GLOBAL = {
+            adminPassword: "1234", 
+            activeMorningTask: { text: "Sınıfını havalandır ve arkadaşlarına günaydın de!", image: null }, 
+            morningTaskList: [], 
+            activeQuote: { text: "Başarı, düzenli çabanın sonucudur.", image: null },
+            activeFact: { text: "Gök gürültüsü, yıldırımın sesidir.", image: null },
+            activeQuestion: { text: "Bulutlar su taşıyorsa neden yağmur sürekli yağmaz?", image: null },
+            quoteList: [], factList: [], questionList: []
+        };
+        var DEFAULT_SCHEDULE = [
+            { id: 1, start: "08:30", end: "09:10", subject: "Ders 1" },
+            { id: 2, start: "09:25", end: "10:05", subject: "Ders 2" },
+            { id: 3, start: "10:20", end: "11:00", subject: "Ders 3" },
+            { id: 4, start: "11:15", end: "11:55", subject: "Ders 4" },
+            { id: 5, start: "12:55", end: "13:35", subject: "Ders 5" },
+            { id: 6, start: "13:50", end: "14:30", subject: "Ders 6" }
+        ];
+        
+        // SINIF VERİSİ GÜNCELLENDİ: activePresidents (Varsayılan) ve presidentList (Tarihli) EKLENDİ
+        var INITIAL_CLASS = {
+            name: "Yeni Sınıf",
+            activePresidents: ["", ""], // Varsayılan Başkanlar
+            presidentList: [], // Tarihli Başkan Listesi: { date: "YYYY-MM-DD", names: ["Ali", "Veli"] }
+            morningTaskEnabled: true,
+            weeklySchedule: DAYS.reduce((acc, day) => ({...acc, [day]: DEFAULT_SCHEDULE}), {}),
+        };
+
+        // --- BİLEŞENLER ---
+        function ContentManager({ title, list, defaultItem, onUpdateList, onUpdateDefault, themeColor = "slate" }) {
+            const [date, setDate] = useState("");
+            const [text, setText] = useState("");
+
+            function handleAdd() {
+                if (!date || !text.trim()) { alert("Tarih ve içerik giriniz."); return; }
+                const newList = [...(list || [])];
+                const idx = newList.findIndex(i => i.date === date);
+                if(idx > -1) { if(!confirm("Bu tarihte zaten kayıt var. Güncellensin mi?")) return; newList[idx] = { date, text }; }
+                else { newList.push({ date, text }); }
+                onUpdateList(newList); setText("");
+            }
+
+            const colors = {
+                slate: { bg: "bg-white", border: "border-slate-200", title: "text-slate-700", btn: "bg-green-600" },
+                orange: { bg: "bg-orange-50", border: "border-orange-200", title: "text-orange-800", btn: "bg-orange-500" }
+            };
+            const c = colors[themeColor] || colors.slate;
+
+            return (
+                <div className={`${c.bg} p-4 rounded-xl border ${c.border} shadow-sm mb-4`}>
+                    <h4 className={`font-bold ${c.title} mb-2`}>{title}</h4>
+                    <div className="mb-2 bg-white/50 p-2 rounded">
+                        <label className="text-[10px] font-bold opacity-60 uppercase">Varsayılan</label>
+                        <textarea className="w-full border rounded p-2 text-sm" value={defaultItem?.text || ""} onChange={e => onUpdateDefault({...defaultItem, text: e.target.value})} rows="2"/>
+                    </div>
+                    <div className="flex gap-2 mb-2">
+                        <input type="date" value={date} onChange={e => setDate(e.target.value)} className="border rounded p-1 text-sm" />
+                        <input type="text" placeholder="İçerik..." value={text} onChange={e => setText(e.target.value)} className="border rounded p-1 text-sm flex-1" />
+                        <button onClick={handleAdd} className={`${c.btn} text-white p-1 rounded w-8 flex items-center justify-center`}><Icons.Plus/></button>
+                    </div>
+                    <div className="max-h-32 overflow-y-auto space-y-1">
+                        {(list || []).map((item, i) => (
+                            <div key={i} className="flex justify-between items-center text-xs bg-white/80 p-1 rounded border">
+                                <span className="truncate flex-1"><b>{item.date}:</b> {item.text}</span>
+                                <button onClick={() => onUpdateList(list.filter(l => l.date !== item.date))} className="text-red-400"><Icons.Trash/></button>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        // --- YENİ: BAŞKAN YÖNETİCİSİ (Çift İsim Girişli) ---
+        function PresidentManager({ list, defaultItem, onUpdateList, onUpdateDefault }) {
+            const [date, setDate] = useState("");
+            const [p1, setP1] = useState("");
+            const [p2, setP2] = useState("");
+
+            function handleAdd() {
+                if (!date || (!p1 && !p2)) { alert("Tarih ve en az bir isim giriniz."); return; }
+                const newList = [...(list || [])];
+                const idx = newList.findIndex(i => i.date === date);
+                if(idx > -1) { if(!confirm("Bu tarihte zaten kayıt var. Güncellensin mi?")) return; newList[idx] = { date, names: [p1, p2] }; }
+                else { newList.push({ date, names: [p1, p2] }); }
+                onUpdateList(newList); setP1(""); setP2("");
+            }
+
+            return (
+                <div className="bg-pink-50 p-4 rounded-xl border border-pink-200 shadow-sm mb-4">
+                    <h4 className="font-bold text-pink-800 mb-2">Sınıf Başkanları Planlayıcı</h4>
+                    
+                    {/* Varsayılan Kısmı */}
+                    <div className="mb-2 bg-white/50 p-2 rounded">
+                        <label className="text-[10px] font-bold opacity-60 uppercase text-pink-700">Varsayılan (Her Zaman)</label>
+                        <div className="flex gap-2">
+                            <input className="w-full border rounded p-2 text-sm" placeholder="Başkan 1" value={defaultItem?.[0] || ""} onChange={e => { const n = [...(defaultItem || ["",""])]; n[0]=e.target.value; onUpdateDefault(n); }} />
+                            <input className="w-full border rounded p-2 text-sm" placeholder="Başkan 2" value={defaultItem?.[1] || ""} onChange={e => { const n = [...(defaultItem || ["",""])]; n[1]=e.target.value; onUpdateDefault(n); }} />
+                        </div>
+                    </div>
+
+                    {/* Tarihli Ekleme Kısmı */}
+                    <div className="flex gap-2 mb-2 items-center">
+                        <input type="date" value={date} onChange={e => setDate(e.target.value)} className="border rounded p-1 text-sm w-24" />
+                        <input type="text" placeholder="İsim 1" value={p1} onChange={e => setP1(e.target.value)} className="border rounded p-1 text-sm flex-1" />
+                        <input type="text" placeholder="İsim 2" value={p2} onChange={e => setP2(e.target.value)} className="border rounded p-1 text-sm flex-1" />
+                        <button onClick={handleAdd} className="bg-pink-500 text-white p-1 rounded w-8 flex items-center justify-center"><Icons.Plus/></button>
+                    </div>
+
+                    {/* Liste */}
+                    <div className="max-h-32 overflow-y-auto space-y-1">
+                        {(list || []).map((item, i) => (
+                            <div key={i} className="flex justify-between items-center text-xs bg-white/80 p-1 rounded border border-pink-100">
+                                <span className="truncate flex-1"><b>{item.date}:</b> {item.names[0]} & {item.names[1]}</span>
+                                <button onClick={() => onUpdateList(list.filter(l => l.date !== item.date))} className="text-red-400"><Icons.Trash/></button>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function ToggleSwitch({ label, checked, onChange }) {
+            return (
+                <div className="flex items-center justify-between bg-white p-3 rounded-lg border border-gray-200">
+                    <span className="text-sm font-bold text-gray-700">{label}</span>
+                    <div onClick={() => onChange(!checked)} className={`w-12 h-7 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-300 ${checked ? 'bg-green-500' : 'bg-gray-300'}`}>
+                        <div className={`bg-white w-5 h-5 rounded-full shadow-md transform duration-300 ${checked ? 'translate-x-5' : 'translate-x-0'}`}></div>
+                    </div>
+                </div>
+            );
+        }
+
+        // --- GİRİŞ MODAL BİLEŞENİ ---
+        function LoginModal({ isOpen, onClose, onLogin, globalPassword }) {
+            const [inputPass, setInputPass] = useState("");
+            const [error, setError] = useState(false);
+            if (!isOpen) return null;
+            const handleCheck = () => {
+                const realPass = globalPassword || "1234";
+                if (inputPass === realPass) { onLogin(); setInputPass(""); setError(false); } 
+                else { setError(true); setTimeout(() => setError(false), 500); }
+            };
+            return (
+                <div className="modal-overlay">
+                    <div className={`bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl relative border-4 border-red-500 ${error ? 'shake-animation' : ''}`}>
+                        <button onClick={onClose} className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"><Icons.Close/></button>
+                        <div className="text-red-600 flex justify-center mb-4 scale-150"><Icons.Shield/></div>
+                        <h2 className="text-2xl font-black text-red-600 mb-2">DİKKAT!</h2>
+                        <p className="font-bold text-gray-800 mb-6 border-b-2 border-red-100 pb-4">Eğer öğretmen değilseniz<br/>lütfen tahtaya dokunmayın.</p>
+                        <div className="space-y-3">
+                            <label className="text-xs font-bold text-gray-500 uppercase">Yönetici Şifresi</label>
+                            <input type="password" className="w-full text-center text-2xl font-bold tracking-widest border-2 border-gray-300 rounded-xl p-3 focus:border-red-500 outline-none" value={inputPass} onChange={e => setInputPass(e.target.value)} placeholder="****" autoFocus />
+                            <button onClick={handleCheck} className="w-full bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700 transition-colors shadow-lg">GİRİŞ YAP</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // --- GÜNE MERHABA GÖREVİ PENCERESİ ---
+        function MorningTaskModal({ isOpen, taskText }) {
+            if (!isOpen) return null;
+            return (
+                <div className="morning-overlay">
+                    <div className="sun-anim bg-white rounded-[3rem] p-12 max-w-4xl w-full text-center shadow-2xl relative border-8 border-orange-400 flex flex-col items-center">
+                        <div className="mb-6 scale-150"><Icons.Sun/></div>
+                        <h2 className="text-5xl font-black text-orange-500 mb-2 tracking-tight">GÜNAYDIN!</h2>
+                        <h3 className="text-xl font-bold text-orange-300 uppercase tracking-widest mb-8">Güne Merhaba Görevi</h3>
+                        <div className="bg-orange-50 p-8 rounded-3xl border-4 border-orange-100 w-full mb-8">
+                            <p className="text-4xl font-black text-slate-800 leading-tight">"{taskText}"</p>
+                        </div>
+                        <p className="text-orange-600 font-bold animate-pulse text-lg">Ders başlayana kadar bu görevi tamamla! ⏰</p>
+                    </div>
+                </div>
+            );
+        }
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [globalData, setGlobalData] = useState(INITIAL_GLOBAL);
+            const [classes, setClasses] = useState({});
+            const [selectedClassId, setSelectedClassId] = useState(null);
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [currentTime, setCurrentTime] = useState(new Date());
+            const [selectedDay, setSelectedDay] = useState("Pazartesi");
+            
+            const [isLoginOpen, setIsLoginOpen] = useState(false);
+            const [newPasswordInput, setNewPasswordInput] = useState("");
+
+            const status = useMemo(() => {
+                if (!selectedClassId || !classes[selectedClassId]) return { message: 'Sınıf Seçilmedi', type: 'idle' };
+                const now = currentTime;
+                const currentMins = now.getHours() * 60 + now.getMinutes();
+                const dayName = DAYS[now.getDay() - 1] || "Pazartesi";
+                const isWeekend = now.getDay() === 0 || now.getDay() === 6;
+                const cls = classes[selectedClassId];
+                const schedule = cls.weeklySchedule?.[dayName] || [];
+                if (isWeekend || schedule.length === 0) return { message: 'İyi Tatiller', type: 'idle' };
+
+                for (let i = 0; i < schedule.length; i++) {
+                    const [sh, sm] = schedule[i].start.split(':').map(Number);
+                    const [eh, em] = schedule[i].end.split(':').map(Number);
+                    const sTime = sh * 60 + sm;
+                    const eTime = eh * 60 + em;
+                    if (currentMins >= sTime && currentMins < eTime) return { message: 'Ders: ' + schedule[i].subject, type: 'lesson', index: i };
+                    if (i < schedule.length - 1) {
+                        const [nsh, nsm] = schedule[i+1].start.split(':').map(Number);
+                        const nsTime = nsh * 60 + nsm;
+                        if (currentMins >= eTime && currentMins < nsTime) return { message: 'Teneffüs', type: 'break', index: i + 1 };
+                    }
+                }
+                return { message: 'Okul Dışı', type: 'idle' };
+            }, [currentTime, classes, selectedClassId]);
+
+            const getDaily = (list, def) => {
+                const today = currentTime.toISOString().split('T')[0];
+                return (list || []).find(i => i.date === today) || (def || {text: "..."});
+            };
+
+            const showMorningTask = useMemo(() => {
+                if(activeTab === 'admin') return false; 
+                if (!selectedClassId || !classes[selectedClassId]) return false;
+                const cls = classes[selectedClassId];
+                if (cls.morningTaskEnabled === false) return false;
+                const now = currentTime;
+                const currentMins = now.getHours() * 60 + now.getMinutes();
+                const dayName = DAYS[now.getDay() - 1];
+                if (!dayName) return false;
+                const schedule = cls.weeklySchedule?.[dayName] || [];
+                if (schedule.length === 0) return false;
+                const firstLesson = schedule[0];
+                const [h, m] = firstLesson.start.split(':').map(Number);
+                const firstLessonMins = h * 60 + m;
+                return currentMins < firstLessonMins;
+            }, [currentTime, classes, selectedClassId, activeTab]);
+
+            const dailyMorningTask = getDaily(globalData.morningTaskList, globalData.activeMorningTask);
+
+            // GÜNLÜK BAŞKANLARI BULMA MANTIĞI
+            const currentPresidents = useMemo(() => {
+                if (!selectedClassId || !classes[selectedClassId]) return ["", ""];
+                const cls = classes[selectedClassId];
+                const today = currentTime.toISOString().split('T')[0];
+                const todayEntry = (cls.presidentList || []).find(p => p.date === today);
+                if (todayEntry) return todayEntry.names;
+                return cls.activePresidents || ["", ""];
+            }, [classes, selectedClassId, currentTime]);
+
+
+            useEffect(() => {
+                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+                const db = firebase.firestore();
+                firebase.auth().signInAnonymously().then(u => setUser(u.user));
+
+                db.collection('data').doc('global').onSnapshot(doc => {
+                    if (doc.exists) setGlobalData(prev => ({...INITIAL_GLOBAL, ...prev, ...doc.data()}));
+                });
+
+                db.collection('data').doc('classes').onSnapshot(doc => {
+                    if (doc.exists) {
+                        const data = doc.data();
+                        setClasses(data);
+                        const savedId = localStorage.getItem('selectedClassId');
+                        if (savedId && data[savedId]) setSelectedClassId(savedId);
+                        else if (Object.keys(data).length > 0) setSelectedClassId(Object.keys(data)[0]);
+                    }
+                });
+
+                const t = setInterval(() => setCurrentTime(new Date()), 1000);
+                return () => clearInterval(t);
+            }, []);
+
+            const updateGlobal = (key, val) => firebase.firestore().collection('data').doc('global').update({ [key]: val });
+            
+            const handleClassChange = (key, val) => {
+                if (!selectedClassId) return;
+                const cls = { ...classes[selectedClassId] };
+                if (key === 'weeklySchedule') cls.weeklySchedule = val;
+                else cls[key] = val;
+                firebase.firestore().collection('data').doc('classes').update({ [selectedClassId]: cls });
+            };
+
+            const addNewClass = () => {
+                const name = prompt("Sınıf Adı:");
+                if (!name) return;
+                const id = 'class_' + Date.now();
+                firebase.firestore().collection('data').doc('classes').set({ [id]: { ...INITIAL_CLASS, name } }, { merge: true });
+            };
+
+            const deleteClass = () => {
+                if (!confirm("Bu sınıf silinecek! Emin misiniz?")) return;
+                const newClasses = { ...classes };
+                delete newClasses[selectedClassId];
+                firebase.firestore().collection('data').doc('classes').set(newClasses);
+                setSelectedClassId(Object.keys(newClasses)[0] || null);
+            };
+
+            const downloadBackup = () => {
+                const fullData = { global: globalData, classes: classes, date: new Date().toISOString() };
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(fullData));
+                const downloadAnchorNode = document.createElement('a');
+                downloadAnchorNode.setAttribute("href", dataStr);
+                downloadAnchorNode.setAttribute("download", "okul_panosu_yedek_" + new Date().toISOString().slice(0,10) + ".json");
+                document.body.appendChild(downloadAnchorNode);
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+            };
+
+            const handleFileSelect = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const json = JSON.parse(event.target.result);
+                        if (confirm("Bu yedek yüklendiğinde mevcut veriler DEĞİŞTİRİLECEK. Emin misiniz?")) {
+                            if(json.global) firebase.firestore().collection('data').doc('global').set(json.global);
+                            if(json.classes) firebase.firestore().collection('data').doc('classes').set(json.classes);
+                            alert("Yedek başarıyla yüklendi!");
+                        }
+                    } catch (err) { alert("Dosya hatalı!"); }
+                };
+                reader.readAsText(file);
+            };
+            
+            const changePassword = () => {
+                if(!newPasswordInput || newPasswordInput.length < 3) { alert("Şifre en az 3 karakter olmalı."); return; }
+                updateGlobal('adminPassword', newPasswordInput);
+                setNewPasswordInput("");
+                alert("Şifre başarıyla güncellendi!");
+            };
+
+            const addLessonSlot = () => {
+                if (!selectedClassId) return;
+                const cls = classes[selectedClassId];
+                const currentSchedule = [...(cls.weeklySchedule?.[selectedDay] || [])];
+                let nextStart = "00:00", nextEnd = "00:00";
+                if (currentSchedule.length > 0) {
+                    const lastLesson = currentSchedule[currentSchedule.length - 1];
+                    const [h, m] = lastLesson.end.split(':').map(Number);
+                    let newM = m + 15; let newH = h + Math.floor(newM / 60); newM = newM % 60;
+                    nextStart = `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
+                    let endM = newM + 40; let endH = newH + Math.floor(endM / 60); endM = endM % 60;
+                    nextEnd = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+                }
+                currentSchedule.push({ id: Date.now(), start: nextStart, end: nextEnd, subject: "Ders" });
+                const newScheduleFull = { ...cls.weeklySchedule, [selectedDay]: currentSchedule };
+                handleClassChange('weeklySchedule', newScheduleFull);
+            };
+
+            const removeLessonSlot = (index) => {
+                if (!confirm("Bu ders satırı silinecek?")) return;
+                if (!selectedClassId) return;
+                const cls = classes[selectedClassId];
+                const currentSchedule = [...(cls.weeklySchedule?.[selectedDay] || [])];
+                currentSchedule.splice(index, 1);
+                const newScheduleFull = { ...cls.weeklySchedule, [selectedDay]: currentSchedule };
+                handleClassChange('weeklySchedule', newScheduleFull);
+            };
+
+
+            if (!user) return <div className="h-screen flex items-center justify-center text-white text-2xl font-bold">Yükleniyor...</div>;
+
+            const cls = classes[selectedClassId] || INITIAL_CLASS;
+            const dailyQuote = getDaily(globalData.quoteList, globalData.activeQuote);
+            const dailyFact = getDaily(globalData.factList, globalData.activeFact);
+            const dailyQuestion = getDaily(globalData.questionList, globalData.activeQuestion);
+            const todayName = DAYS[currentTime.getDay() - 1] || "Pazartesi";
+            const todaysSchedule = cls.weeklySchedule?.[todayName] || [];
+
+            if (activeTab === 'admin') {
+                return (
+                    <div className="min-h-screen bg-slate-100 p-6 pb-20">
+                        <div className="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
+                            <div className="bg-slate-800 p-4 flex justify-between items-center text-white">
+                                <h2 className="text-xl font-bold flex gap-2"><Icons.Settings/> Yönetim Paneli</h2>
+                                <button onClick={() => setActiveTab('dashboard')} className="bg-green-600 px-4 py-2 rounded font-bold">Panoya Dön</button>
+                            </div>
+                            
+                            <div className="bg-blue-50 p-4 border-b border-blue-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="flex justify-between items-center border-r border-blue-200 pr-4">
+                                    <div>
+                                        <h3 className="font-bold text-blue-900">Yedekleme</h3>
+                                        <p className="text-xs text-blue-700">Verileri indirin.</p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button onClick={downloadBackup} className="flex items-center gap-2 bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 font-bold text-xs"><Icons.Save/> İndir</button>
+                                        <label className="flex items-center gap-2 bg-orange-500 text-white px-3 py-1 rounded hover:bg-orange-600 font-bold text-xs cursor-pointer"><Icons.Upload/> Yükle<input type="file" onChange={handleFileSelect} className="hidden" accept=".json" /></label>
+                                    </div>
+                                </div>
+                                <div className="flex justify-between items-center pl-4">
+                                    <div>
+                                        <h3 className="font-bold text-blue-900">Şifre İşlemleri</h3>
+                                        <p className="text-xs text-blue-700">Mevcut Şifre: <b>{globalData.adminPassword || "1234"}</b></p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <input type="text" placeholder="Yeni Şifre" value={newPasswordInput} onChange={e => setNewPasswordInput(e.target.value)} className="border p-1 rounded text-sm w-24"/>
+                                        <button onClick={changePassword} className="bg-slate-700 text-white px-3 py-1 rounded font-bold text-xs">Güncelle</button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+                                <div className="space-y-6">
+                                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                                        <h3 className="font-bold text-slate-700 mb-2">Sınıf Seçimi ve Ayarları</h3>
+                                        <div className="flex gap-2 mb-4">
+                                            <select value={selectedClassId || ''} onChange={(e) => { setSelectedClassId(e.target.value); localStorage.setItem('selectedClassId', e.target.value); }} className="flex-1 border p-2 rounded">
+                                                {Object.entries(classes).map(([id, c]) => <option key={id} value={id}>{c.name}</option>)}
+                                            </select>
+                                            <button onClick={addNewClass} className="bg-green-100 text-green-700 p-2 rounded"><Icons.Plus/></button>
+                                            <button onClick={deleteClass} className="bg-red-100 text-red-700 p-2 rounded"><Icons.Trash/></button>
+                                        </div>
+                                        
+                                        <div className="mb-4">
+                                            <label className="block text-xs font-bold text-slate-500 mb-1">Sınıf Adı</label>
+                                            <input className="w-full border p-2 rounded" value={cls.name} onChange={e => handleClassChange('name', e.target.value)} />
+                                        </div>
+
+                                        <div className="mb-4">
+                                            <ToggleSwitch 
+                                                label="Güne Merhaba Görevi (Sabah Penceresi)" 
+                                                checked={cls.morningTaskEnabled !== false} 
+                                                onChange={(val) => handleClassChange('morningTaskEnabled', val)}
+                                            />
+                                            <p className="text-[10px] text-gray-500 mt-1 pl-1">Aktifse, sabah ilk dersten önce görev penceresi açılır.</p>
+                                        </div>
+
+                                        {/* YENİ BAŞKAN PLANLAYICI */}
+                                        <PresidentManager 
+                                            list={cls.presidentList}
+                                            defaultItem={cls.activePresidents}
+                                            onUpdateList={l => handleClassChange('presidentList', l)}
+                                            onUpdateDefault={d => handleClassChange('activePresidents', d)}
+                                        />
+                                    </div>
+
+                                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                                        <h3 className="font-bold text-slate-700 mb-2">Ders Programı ({selectedDay})</h3>
+                                        <div className="flex gap-1 mb-2 overflow-x-auto pb-2">
+                                            {DAYS.map(d => (
+                                                <button key={d} onClick={() => setSelectedDay(d)} className={`px-3 py-1 rounded text-sm font-bold ${selectedDay === d ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>{d}</button>
+                                            ))}
+                                        </div>
+                                        <div className="space-y-2 max-h-60 overflow-y-auto">
+                                            {(cls.weeklySchedule?.[selectedDay] || []).map((slot, i) => (
+                                                <div key={i} className="flex gap-1 items-center">
+                                                    <input className="w-16 border rounded p-1 text-xs text-center" value={slot.start} onChange={e => {
+                                                        const sch = [...cls.weeklySchedule[selectedDay]]; sch[i].start = e.target.value;
+                                                        handleClassChange('weeklySchedule', {...cls.weeklySchedule, [selectedDay]: sch});
+                                                    }}/>
+                                                    <input className="w-16 border rounded p-1 text-xs text-center" value={slot.end} onChange={e => {
+                                                        const sch = [...cls.weeklySchedule[selectedDay]]; sch[i].end = e.target.value;
+                                                        handleClassChange('weeklySchedule', {...cls.weeklySchedule, [selectedDay]: sch});
+                                                    }}/>
+                                                    <input className="flex-1 border rounded p-1 text-xs" value={slot.subject} onChange={e => {
+                                                        const sch = [...cls.weeklySchedule[selectedDay]]; sch[i].subject = e.target.value;
+                                                        handleClassChange('weeklySchedule', {...cls.weeklySchedule, [selectedDay]: sch});
+                                                    }}/>
+                                                    <button onClick={() => removeLessonSlot(i)} className="text-red-500 hover:bg-red-100 p-1 rounded"><Icons.Trash/></button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <button onClick={addLessonSlot} className="w-full bg-green-100 text-green-700 font-bold py-2 rounded mt-2 hover:bg-green-200 flex justify-center items-center gap-2">
+                                            <Icons.Plus/> Ders Ekle
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="space-y-6">
+                                    <ContentManager 
+                                        title="Güne Merhaba Görevleri" 
+                                        themeColor="orange"
+                                        list={globalData.morningTaskList} 
+                                        defaultItem={globalData.activeMorningTask} 
+                                        onUpdateList={l => updateGlobal('morningTaskList', l)} 
+                                        onUpdateDefault={d => updateGlobal('activeMorningTask', d)} 
+                                    />
+
+                                    <ContentManager title="Günün Sözü" list={globalData.quoteList} defaultItem={globalData.activeQuote} onUpdateList={l => updateGlobal('quoteList', l)} onUpdateDefault={d => updateGlobal('activeQuote', d)} />
+                                    <ContentManager title="İlginç Bilgi" list={globalData.factList} defaultItem={globalData.activeFact} onUpdateList={l => updateGlobal('factList', l)} onUpdateDefault={d => updateGlobal('activeFact', d)} />
+                                    <ContentManager title="Günün Sorusu" list={globalData.questionList} defaultItem={globalData.activeQuestion} onUpdateList={l => updateGlobal('questionList', l)} onUpdateDefault={d => updateGlobal('activeQuestion', d)} />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="h-screen w-full flex flex-col p-4 gap-4 relative overflow-hidden">
+                    <LoginModal 
+                        isOpen={isLoginOpen} 
+                        onClose={() => setIsLoginOpen(false)} 
+                        onLogin={() => { setActiveTab('admin'); setIsLoginOpen(false); }} 
+                        globalPassword={globalData.adminPassword}
+                    />
+                    
+                    <MorningTaskModal isOpen={showMorningTask} taskText={dailyMorningTask.text} />
+
+                    {/* ÜST BAR */}
+                    <div className="h-24 flex items-center justify-between px-4 relative">
+                        <div className="bg-orange-400 text-white font-black text-3xl md:text-4xl p-3 px-6 rounded-2xl transform -rotate-2 border-4 border-white shadow-xl">
+                            {cls.name}
+                        </div>
+                        <div className="absolute left-1/2 top-0 transform -translate-x-1/2 flex flex-col items-center z-20">
+                            <div className="bg-white rounded-full w-24 h-24 md:w-28 md:h-28 flex items-center justify-center border-4 border-slate-800 shadow-xl z-30">
+                                <span className="text-2xl md:text-3xl font-black text-slate-800 tracking-tighter">
+                                    {currentTime.toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'})}
+                                </span>
+                            </div>
+                            <div className={`mt-[-10px] pt-4 pb-2 px-6 bg-yellow-300 rounded-xl border-2 border-slate-800 shadow-md z-10 flex flex-col items-center transition-all ${status.type === 'lesson' ? 'scale-100' : 'scale-95 opacity-90'}`}>
+                                <div className="text-[10px] font-bold uppercase text-slate-600 tracking-widest">DURUM</div>
+                                <div className="font-black text-slate-900 text-lg leading-none whitespace-nowrap">{status.message}</div>
+                            </div>
+                        </div>
+                        <div className="hidden md:block bg-white p-2 px-6 rounded-xl shadow-md border-2 border-slate-200">
+                            <div className="text-xl font-bold text-slate-800 uppercase tracking-wide">
+                                {currentTime.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* İÇERİK IZGARASI */}
+                    <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-4 pb-4">
+                        <div className="col-span-1 md:col-span-3 bg-[#FFDAB9] rounded-2xl border-4 border-[#F4A460] shadow-xl flex flex-col overflow-hidden">
+                            <div className="bg-[#F4A460] p-3 text-center border-b-4 border-[#e0924e]">
+                                <h2 className="font-black text-white text-lg uppercase tracking-wider">Dersler</h2>
+                            </div>
+                            <div className="flex-1 p-3 overflow-y-auto space-y-2">
+                                {todaysSchedule.map((slot, i) => (
+                                    <div key={i} className={`p-3 rounded-xl border-2 transition-all duration-300 ${status.index === i ? 'neon-active' : 'bg-white/70 text-slate-700 border-orange-200'}`}>
+                                        <div className="flex justify-between items-end mb-1">
+                                            <span className="text-xs font-bold opacity-70">{slot.start}</span>
+                                            <span className="text-xs font-bold opacity-70">{slot.end}</span>
+                                        </div>
+                                        <div className="font-bold text-lg leading-tight truncate">{slot.subject}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="col-span-1 md:col-span-6 flex flex-col gap-4">
+                            <div className="flex-1 bg-white rounded-3xl border-4 border-blue-300 shadow p-6 flex flex-col items-center justify-center text-center relative">
+                                <div className="absolute top-0 left-0 bg-blue-300 text-white px-6 py-1 rounded-br-2xl font-bold text-xs uppercase">Günün Sözü</div>
+                                <div className="text-blue-200 mb-2 opacity-50"><Icons.Quote/></div>
+                                <p className="text-2xl md:text-3xl font-black text-slate-800 leading-tight italic font-serif">"{dailyQuote.text}"</p>
+                            </div>
+                            <div className="h-auto md:h-40 bg-white rounded-3xl border-4 border-yellow-300 shadow p-4 flex items-center gap-4 relative px-6">
+                                <div className="absolute top-0 right-0 bg-yellow-300 text-yellow-900 px-6 py-1 rounded-bl-2xl font-bold text-xs uppercase">Bunu Biliyor Musun?</div>
+                                <div className="bg-yellow-100 p-3 rounded-full text-yellow-600 flex-shrink-0"><Icons.Bulb/></div>
+                                <p className="text-lg font-bold text-slate-700 leading-snug">{dailyFact.text}</p>
+                            </div>
+                        </div>
+
+                        {/* SAĞ TARAF */}
+                        <div className="col-span-1 md:col-span-3 flex flex-col gap-4">
+                            
+                            {/* BAŞKANLAR KUTUSU */}
+                            <div className="bg-[#fce7f3] rounded-2xl border-4 border-[#fbcfe8] shadow-xl p-4">
+                                <h3 className="text-center font-bold text-pink-500 uppercase mb-2 bg-white/50 rounded-full py-1 text-xs">Sınıf Başkanları</h3>
+                                <div className="space-y-2">
+                                    {(currentPresidents || []).map((p,i) => <div key={i} className="bg-white p-2 rounded-xl border-2 border-pink-100 font-bold text-slate-700 text-center shadow-sm text-sm">{p || "-"}</div>)}
+                                </div>
+                            </div>
+
+                            {/* GÜNÜN SORUSU */}
+                            <div className="flex-1 bg-white rounded-2xl border-4 border-emerald-300 shadow-xl p-4 flex flex-col relative">
+                                <div className="text-emerald-600 font-bold uppercase text-xs mb-2 border-b-2 border-emerald-100 pb-2 text-center">Günün Sorusu</div>
+                                <div className="flex-1 flex items-center justify-center text-center">
+                                    <p className="text-lg font-bold text-slate-800">{dailyQuestion.text}</p>
+                                </div>
+                            </div>
+                            
+                        </div>
+                    </div>
+                    
+                    <button onClick={() => setIsLoginOpen(true)} className="absolute bottom-2 right-2 p-2 opacity-30 hover:opacity-100 transition-opacity text-slate-600 z-50 bg-white rounded-full shadow"><Icons.Lock/></button>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
